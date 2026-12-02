@@ -1,0 +1,23 @@
+name: ascend-steam-build
+on:
+  push:
+    paths: ['ascend.html', 'ascend-steam/**', 'ascend-store/build-ascend-stores-v1.py']
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python ascend-store/build-ascend-stores-v1.py
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm install
+        working-directory: ascend-steam
+      - run: npx electron-builder --win --dir
+        working-directory: ascend-steam
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ascend-steam-windows
+          path: ascend-steam/dist/win-unpacked

@@ -1,0 +1,23 @@
+{
+  "name": "ascend-steam",
+  "productName": "Ascend",
+  "version": "1.0.0",
+  "description": "Ascend endless climbing game, desktop build for Steam",
+  "author": "Mohave Technology Group",
+  "main": "ascend-steam-main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "wtf.mohave.ascend",
+    "productName": "Ascend",
+    "files": ["ascend-steam-main.js", "app/**"],
+    "win": { "target": "dir" },
+    "directories": { "output": "dist" }
+  }
+}
