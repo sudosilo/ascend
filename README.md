@@ -8,6 +8,6 @@ Live at ascend-pearl-ten.vercel.app
 
 This app is checked every morning by Control Troll.
 
-Latest change. 2026-11-25, v2026.11.25. Fixed a cloud kingdom crash and made the game loop crash proof. Added northern lights and emerald night zones, and career result screens with a time board for each level. Marathon mode is now an endless sideways run on climb physics, where the abyss drops you from the sky, and it has its own leaderboard. Version 2.0 added fuel mode, where gems are fuel and every gem in a stretch levels you up at the gate, and the side scroll engine gained all the climb power-ups.
+Latest change. 2026-12-02, v2026.12.02. Added a cover image, a Facebook Instant Games build with icon, cover, banner and preview video, and a one download upload kit. Added a Steam desktop build with a Windows build workflow.
 
 See CHANGELOG.md for the full history.
