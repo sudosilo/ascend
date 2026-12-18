@@ -9,6 +9,7 @@
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
 #include <Preferences.h>
+#include "game_types.h"
 
 #define FW_NAME "ascend-mini"
 #define FW_VERSION "1"
@@ -72,7 +73,6 @@ uint16_t hsv(float h, float s, float v) {
 #define C_DIM rgb(96, 96, 112)
 #define C_PLAYER rgb(232, 232, 208)
 
-struct Zone { const char *name; uint16_t sky; uint16_t sky2; float hue; };
 Zone zones[5];
 void initZones() {
   zones[0] = { "NIGHT CLIMB", rgb(13, 13, 20), rgb(20, 18, 40), 200 };
@@ -252,9 +252,6 @@ float tiltValue() {
 
 enum { T_NORMAL, T_MOVE, T_SPRING };
 
-struct Plat { float x, y, w, vx; uint8_t type; bool live; bool coin; bool gem; bool rocket; };
-struct Part { float x, y, vx, vy; int16_t life; uint16_t col; };
-struct Star { float x, y; uint8_t z; };
 
 Plat plats[NPLAT];
 Part parts[NPART];
@@ -645,7 +642,6 @@ void drawWorld() {
 }
 
 // title screen buttons
-struct Btn { int x, y, w, h; };
 Btn bCtrl = { 6, 236, 76, 26 };
 Btn bAxis = { 90, 236, 76, 26 };
 Btn bFlip = { 6, 268, 160, 26 };
