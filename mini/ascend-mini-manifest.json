@@ -1,0 +1,13 @@
+{
+  "name": "Ascend Mini",
+  "version": "1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C6",
+      "parts": [
+        { "path": "ascend-mini.bin", "offset": 0 }
+      ]
+    }
+  ]
+}

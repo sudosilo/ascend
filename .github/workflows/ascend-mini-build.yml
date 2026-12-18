@@ -1,0 +1,47 @@
+name: ascend-mini-build
+on:
+  push:
+    branches: [main]
+    paths: ['firmware/ascend-mini/**', '.github/workflows/ascend-mini-build.yml']
+  workflow_dispatch:
+permissions: {}
+
+concurrency:
+  group: ascend-mini
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2
+
+      - name: Install ESP32 core and libraries
+        run: |
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls $URL
+          arduino-cli core install esp32:esp32@4.0.0 --additional-urls $URL
+          arduino-cli lib install "GFX Library for Arduino@1.7.0"
+
+      - name: Compile firmware
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32c6:CDCOnBoot=cdc,PartitionScheme=huge_app \
+            --output-dir build \
+            firmware/ascend-mini
+          ls -la build
+
+      - name: Put firmware on the Ascend site
+        run: |
+          mkdir -p mini
+          cp build/ascend-mini.ino.merged.bin mini/ascend-mini.bin
+          git config user.name "ascend-mini-build"
+          git config user.email "actions@users.noreply.github.com"
+          git add mini/ascend-mini.bin
+          if git diff --cached --quiet; then echo "firmware unchanged"; exit 0; fi
+          git commit -m "Ascend Mini firmware build ${GITHUB_SHA::7}"
+          git push

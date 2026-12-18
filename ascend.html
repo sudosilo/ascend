@@ -205,10 +205,46 @@
   #lbList li.hd { color: #6fb0ff; font-weight: bold; margin-top: 14px; border-bottom: 2px solid #3d8bff; }
   #lbList .rk { color: #6fb0ff; width: 28px; }
   #lbList .nm { flex: 1; }
+  #miniBtn {
+    width: 100%; padding: 10px 0; margin-bottom: 16px; font: bold 12px monospace; border-radius: 6px;
+    border: 1px solid #3d8bff; background: transparent; color: #6fb0ff;
+  }
+  #miniPanel {
+    position: fixed; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; padding: 18px;
+    background: rgba(240,244,250,0.97); color: #1b2333; font: 14px/1.5 monospace;
+    touch-action: pan-y; overflow-y: auto;
+  }
+  #miniPanel.open { display: flex; }
+  #miniCard {
+    width: min(380px, 100%); background: #ffffff; border: 2px solid #3d8bff; border-radius: 12px;
+    padding: 18px 16px; box-shadow: 0 6px 24px rgba(40,70,140,0.18);
+  }
+  #miniCard h2 { font-size: 18px; letter-spacing: 2px; color: #2a62c9; margin-bottom: 10px; }
+  #miniCard p { margin-bottom: 10px; font-size: 13px; }
+  #miniCard .dim { color: #5b6780; font-size: 12px; }
+  #miniFlash { margin: 14px 0; min-height: 44px; }
+  #miniFlash button, #miniClose {
+    width: 100%; padding: 12px; font: bold 14px monospace; border-radius: 8px;
+    border: 1px solid #3d8bff; background: #3d8bff; color: #fff;
+  }
+  #miniClose { background: #fff; color: #2a62c9; margin-top: 6px; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="miniPanel">
+  <div id="miniCard">
+    <h2>ASCEND MINI</h2>
+    <p>Ascend for the Waveshare ESP32-C6 1.47 inch board. Plug the board into this phone or computer with a USB cable, then press FLASH ASCEND and pick the board from the list.</p>
+    <p class="dim">On the touch board, tilt steers and a tap jumps. Hold the tap at the top of a jump to float. The title screen has a tilt test dot plus buttons to switch to touch zones, swap the tilt axis or flip the tilt. On the plain board, BOOT jumps and a double press turns around.</p>
+    <div id="miniFlash"></div>
+    <p class="dim" id="miniNote"></p>
+    <p class="dim">Board docs: docs.waveshare.com/ESP32-C6-Touch-LCD-1.47</p>
+    <button id="miniClose">BACK TO THE GAME</button>
+  </div>
+</div>
+
 <button id="lbBtn" aria-label="leaderboard">☰</button>
 <div id="lbPanel">
   <h2>ASCEND</h2>
@@ -235,6 +271,8 @@
     <button data-opt="buzz">VIBRATE</button>
     <button data-opt="ghost">GHOST</button>
   </div>
+  <label>MINI DISPLAY</label>
+  <button id="miniBtn">PLAY ON MINI DISPLAY</button>
   <h2 id="lbTitle">LEADERBOARD</h2>
   <label for="lbName">YOUR NAME</label>
   <input id="lbName" maxlength="12" autocomplete="off" spellcheck="false">
@@ -4402,6 +4440,7 @@ const LB = {
     });
     this.el('lbBtn').addEventListener('click', () => this.open ? this.hide() : this.show());
     this.el('lbClose').addEventListener('click', () => this.hide());
+    this.el('miniBtn').addEventListener('click', () => { this.hide(); MINI.open(); });
     this.el('lbSave').addEventListener('click', async () => {
       const nm = this.clean(this.el('lbName').value);
       if (!nm) { this.status('name needs letters or numbers'); return; }
@@ -4654,5 +4693,50 @@ requestAnimationFrame(loop);
   })();
   </script>
   <!-- ===================== END CREATOR SEAL ===================== -->
+<script>
+// ════════════════════════════════════════════════════════════
+//  MINI DISPLAY LAUNCHER: flashes Ascend Mini onto a Waveshare
+//  ESP32-C6 1.47 board over Web Serial. Firmware source lives in
+//  firmware/ascend-mini, CI builds mini/ascend-mini.bin.
+//  Opens from the ☰ panel or straight from the #mini link.
+// ════════════════════════════════════════════════════════════
+const MINI = {
+  loaded: false,
+  el: id => document.getElementById(id),
+  async open() {
+    this.el('miniPanel').classList.add('open');
+    if (this.loaded) return;
+    this.loaded = true;
+    const box = this.el('miniFlash');
+    if (!('serial' in navigator)) {
+      this.el('miniNote').textContent = 'This browser cannot reach USB boards. Open this page in Chrome on Android or on a computer.';
+      return;
+    }
+    this.el('miniNote').textContent = 'Loading the flasher.';
+    try {
+      await import('https://unpkg.com/esp-web-tools@10.2.1/dist/web/install-button.js?module');
+      box.innerHTML = '<esp-web-install-button manifest="mini/ascend-mini-manifest.json"><button slot="activate">FLASH ASCEND</button></esp-web-install-button>';
+      this.el('miniNote').textContent = 'Flashing replaces whatever the board runs now.';
+    } catch (e) {
+      this.loaded = false;
+      this.el('miniNote').textContent = 'The flasher did not load. Check the connection and open this again.';
+    }
+  },
+  close() {
+    this.el('miniPanel').classList.remove('open');
+    if (location.hash === '#mini') history.replaceState(null, '', location.pathname + location.search);
+  }
+};
+(function () {
+  const p = MINI.el('miniPanel');
+  const stop = e => e.stopPropagation();
+  ['touchstart', 'touchmove', 'touchend', 'mousedown', 'pointerdown', 'keydown'].forEach(t => p.addEventListener(t, stop, { passive: true }));
+  MINI.el('miniClose').addEventListener('click', () => MINI.close());
+  const fromHash = () => { if (location.hash === '#mini') MINI.open(); };
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
+</script>
+
 </body>
 </html>

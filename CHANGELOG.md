@@ -1,5 +1,7 @@
 Ascend changelog
 
+2026-12-17, v2026.12.17. Added Ascend Mini, a version for the Waveshare ESP32-C6 1.47 inch boards. The PLAY ON MINI DISPLAY button in the ☰ panel, or the #mini link, flashes it onto a board over USB from Chrome. Tilt steers and a tap jumps on the touch board, BOOT jumps on the plain board. CI builds the firmware into mini/ascend-mini.bin.
+
 2026-12-02, v2026.12.02. Added a cover image, a Facebook Instant Games build with icon, cover, banner and preview video, and a one download upload kit. Added a Steam desktop build with a Windows build workflow.
 
 2026-12-01, v2026.12.01. Added a download build of the current game for the itch page, plus store listing photos sized for screenshots.
