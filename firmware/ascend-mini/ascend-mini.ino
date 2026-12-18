@@ -283,6 +283,7 @@ void imuRead() {
 }
 
 // ---------- settings ----------
+bool onDeck = false;   // started from the Dick Deck menu
 uint8_t ctrlMode = 0;   // 0 tilt, 1 touch zones
 uint8_t tiltAxis = 0;   // 0 X, 1 Y
 uint8_t tiltFlip = 0;
@@ -773,7 +774,6 @@ void drawOver() {
 // ---------- Dick Deck ----------
 // When Ascend is started from the Dick Deck menu, any reset goes back to the menu,
 // and holding BOOT for three seconds exits right away.
-bool onDeck = false;
 uint32_t bootHeldSince = 0;
 void deckInit() {
   const esp_partition_t *fac = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, NULL);
