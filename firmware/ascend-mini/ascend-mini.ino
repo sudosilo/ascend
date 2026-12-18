@@ -9,10 +9,12 @@
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
 #include <Preferences.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include "game_types.h"
 
 #define FW_NAME "ascend-mini"
-#define FW_VERSION "3"
+#define FW_VERSION "4"
 
 #define SW 172
 #define SH 320
@@ -751,7 +753,7 @@ void drawTitle() {
     textC("BOOT JUMPS", 190, 1, C_DIM);
     textC("DOUBLE PRESS TURNS", 204, 1, C_DIM);
   }
-  textC("v" FW_VERSION, SH - 12, 1, C_DIM);
+  textC(onDeck ? "HOLD BOOT TO EXIT  v" FW_VERSION : "v" FW_VERSION, SH - 12, 1, C_DIM);
 }
 
 void drawOver() {
@@ -768,11 +770,32 @@ void drawOver() {
   if (overT > 40 && (millis() / 500) % 2) textC("TAP TO CLIMB", 200, 1, C_WHITE);
 }
 
+// ---------- Dick Deck ----------
+// When Ascend is started from the Dick Deck menu, any reset goes back to the menu,
+// and holding BOOT for three seconds exits right away.
+bool onDeck = false;
+uint32_t bootHeldSince = 0;
+void deckInit() {
+  const esp_partition_t *fac = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, NULL);
+  const esp_partition_t *run = esp_ota_get_running_partition();
+  if (!fac || !run || run == fac) return;
+  onDeck = true;
+  if (esp_ota_get_boot_partition() != fac) esp_ota_set_boot_partition(fac);
+}
+void deckPoll() {
+  if (!onDeck) return;
+  if (digitalRead(PIN_BOOT) == LOW) {
+    if (bootHeldSince == 0) bootHeldSince = millis();
+    else if (millis() - bootHeldSince > 3000) { cv->fillScreen(0xFFFF); cv->flush(); delay(100); ESP.restart(); }
+  } else bootHeldSince = 0;
+}
+
 // ---------- main ----------
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_BOOT, INPUT_PULLUP);
   initZones();
+  deckInit();
   detectBoard();
   setupDisplay();
   imuInit();
@@ -797,6 +820,7 @@ void loop() {
   lastStep = now;
 
   readInput();
+  deckPoll();
 
   if (state == S_TITLE) {
     if (tapPressed) {

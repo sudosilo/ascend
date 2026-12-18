@@ -39,9 +39,10 @@ jobs:
         run: |
           mkdir -p mini
           cp build/ascend-mini.ino.merged.bin mini/ascend-mini.bin
+          cp build/ascend-mini.ino.bin mini/ascend-mini-app.bin
           git config user.name "ascend-mini-build"
           git config user.email "actions@users.noreply.github.com"
-          git add mini/ascend-mini.bin
+          git add mini/ascend-mini.bin mini/ascend-mini-app.bin
           if git diff --cached --quiet; then echo "firmware unchanged"; exit 0; fi
           git commit -m "Ascend Mini firmware build ${GITHUB_SHA::7}"
           git push
