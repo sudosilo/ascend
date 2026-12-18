@@ -14,7 +14,9 @@
 #include "game_types.h"
 
 #define FW_NAME "ascend-mini"
-#define FW_VERSION "4"
+// Dick Deck menu reads this to name the game in its slot
+__attribute__((used)) const char DECK_NAME[] = "DDNAME:Ascend";
+#define FW_VERSION "5"
 
 #define SW 172
 #define SH 320
