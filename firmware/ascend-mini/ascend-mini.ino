@@ -12,7 +12,7 @@
 #include "game_types.h"
 
 #define FW_NAME "ascend-mini"
-#define FW_VERSION "2"
+#define FW_VERSION "3"
 
 #define SW 172
 #define SH 320
@@ -127,6 +127,60 @@ void jd9853Init() {
   bus->batchOperation(ops, sizeof(ops));
 }
 
+// ---------- touch ----------
+// Same sequence as Waveshare's AXS5106L driver: long reset, interrupt flag,
+// register write with a stop, then a separate read.
+volatile bool touchIrq = false;
+bool touchDown = false;
+int touchX = 0, touchY = 0;
+uint32_t lastTouchMs = 0, lastTouchPoll = 0;
+void IRAM_ATTR onTouchIrq() { touchIrq = true; }
+
+void touchInit() {
+  pinMode(T_TP_RST, OUTPUT);
+  digitalWrite(T_TP_RST, LOW);
+  delay(200);
+  digitalWrite(T_TP_RST, HIGH);
+  delay(300);
+  pinMode(T_TP_INT, INPUT_PULLUP);
+  attachInterrupt(T_TP_INT, onTouchIrq, FALLING);
+  hasTouch = true;
+}
+
+bool touchFetch(uint8_t *d) {
+  Wire.beginTransmission(TOUCH_ADDR);
+  Wire.write(0x01);
+  if (Wire.endTransmission() != 0) return false;
+  if (Wire.requestFrom((uint16_t)TOUCH_ADDR, (size_t)14, true) != 14) return false;
+  for (int i = 0; i < 14; i++) d[i] = Wire.read();
+  return true;
+}
+
+void touchRead() {
+  if (!hasTouch) { touchDown = false; return; }
+  uint32_t now = millis();
+  bool due = touchIrq || digitalRead(T_TP_INT) == LOW || now - lastTouchPoll > 40;
+  if (due) {
+    touchIrq = false;
+    lastTouchPoll = now;
+    uint8_t d[14];
+    if (touchFetch(d)) {
+      uint8_t n = d[1];
+      if (n >= 1 && n <= 5) {
+        int rx = ((d[2] & 0x0F) << 8) | d[3];
+        int ry = ((d[4] & 0x0F) << 8) | d[5];
+        touchX = constrain(SW - 1 - rx, 0, SW - 1);
+        touchY = constrain(ry, 0, SH - 1);
+        touchDown = true;
+        lastTouchMs = now;
+      } else if (n == 0) {
+        touchDown = false;
+      }
+    }
+  }
+  if (touchDown && now - lastTouchMs > 120) touchDown = false;
+}
+
 bool i2cPing(uint8_t addr) {
   Wire.beginTransmission(addr);
   return Wire.endTransmission() == 0;
@@ -161,13 +215,8 @@ void detectBoard() {
   }
   if (!hasImu) { Wire.end(); touchBoard = false; return; }
   touchBoard = true;
-  pinMode(T_TP_RST, OUTPUT);
-  digitalWrite(T_TP_RST, LOW);
-  delay(20);
-  digitalWrite(T_TP_RST, HIGH);
-  delay(200);
   Wire.setClock(400000);
-  hasTouch = i2cPing(TOUCH_ADDR);
+  touchInit();
 }
 
 void setupDisplay() {
@@ -210,7 +259,8 @@ void imuInit() {
   imuWrite(0x08, 0x01);   // accel on
   delay(20);
 }
-float accX = 0, accY = 0;
+float accX = 0, accY = 0, accZ = 1;
+float accMag = 1, magAvg = 1;
 void imuRead() {
   if (!hasImu) return;
   Wire.beginTransmission(imuAddr);
@@ -221,31 +271,13 @@ void imuRead() {
   for (int i = 0; i < 6; i++) b[i] = Wire.read();
   int16_t x = (int16_t)(b[0] | (b[1] << 8));
   int16_t y = (int16_t)(b[2] | (b[3] << 8));
-  float fx = x / 16384.0f, fy = y / 16384.0f;
+  int16_t z = (int16_t)(b[4] | (b[5] << 8));
+  float fx = x / 16384.0f, fy = y / 16384.0f, fz = z / 16384.0f;
+  accZ = fz;
+  accMag = sqrtf(fx * fx + fy * fy + fz * fz);
+  magAvg += (accMag - magAvg) * 0.05f;
   accX += (fx - accX) * 0.35f;
   accY += (fy - accY) * 0.35f;
-}
-
-// ---------- touch ----------
-bool touchDown = false;
-int touchX = 0, touchY = 0;
-void touchRead() {
-  if (!hasTouch) { touchDown = false; return; }
-  Wire.beginTransmission(TOUCH_ADDR);
-  Wire.write(0x01);
-  if (Wire.endTransmission(false) != 0) { touchDown = false; return; }
-  if (Wire.requestFrom((uint16_t)TOUCH_ADDR, (size_t)14, true) != 14) { touchDown = false; return; }
-  uint8_t d[14];
-  for (int i = 0; i < 14; i++) d[i] = Wire.read();
-  uint8_t n = d[1];
-  if (n == 0 || n > 5) { touchDown = false; return; }
-  int rx = ((d[2] & 0x0F) << 8) | d[3];
-  int ry = ((d[4] & 0x0F) << 8) | d[5];
-  touchX = SW - 1 - rx;
-  touchY = ry;
-  if (touchX < 0) touchX = 0;
-  if (touchX >= SW) touchX = SW - 1;
-  touchDown = true;
 }
 
 // ---------- settings ----------
@@ -377,6 +409,12 @@ void readInput() {
       if (millis() - lastBootPress < 280) autoDir = -autoDir;
       lastBootPress = millis();
     }
+  }
+  // a quick flick of the board jumps too
+  static uint32_t lastFlick = 0;
+  if (hasImu && fabsf(accMag - magAvg) > 0.45f && millis() - lastFlick > 300) {
+    lastFlick = millis();
+    jumpPressed = true;
   }
   if (touchDown) {
     if (ctrlMode == 0) {
@@ -704,7 +742,8 @@ void drawTitle() {
     if (hasImu) t = constrain((tiltRaw() - tiltZero) * (tiltFlip ? -9.0f : 9.0f), -1.0f, 1.0f);
     int dx = SW / 2 + (int)(t * (SW / 2 - 26));
     cv->fillCircle(dx, barY + 8, 5, C_GOLD);
-    textC(hasImu ? "TILT TEST" : "NO TILT SENSOR", barY + 22, 1, C_DIM);
+    textC(hasImu ? "TILT TEST  FLICK OR TAP JUMPS" : "NO TILT SENSOR", barY + 22, 1, C_DIM);
+    if (touchDown) cv->fillCircle(touchX, touchY, 6, C_RED);
     drawBtn(bCtrl, ctrlMode == 0 ? "TILT" : "TOUCH", true);
     drawBtn(bAxis, tiltAxis == 0 ? "AXIS X" : "AXIS Y", false);
     drawBtn(bFlip, tiltFlip ? "TILT FLIPPED" : "TILT NORMAL", false);
