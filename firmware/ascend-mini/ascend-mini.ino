@@ -16,7 +16,7 @@
 #define FW_NAME "ascend-mini"
 // Dick Deck menu reads this to name the game in its slot
 __attribute__((used)) const char DECK_NAME[] = "DDNAME:Ascend";
-#define FW_VERSION "5"
+#define FW_VERSION "6"
 
 #define SW 172
 #define SH 320
@@ -715,6 +715,7 @@ void drawWorld() {
 Btn bCtrl = { 6, 236, 76, 26 };
 Btn bAxis = { 90, 236, 76, 26 };
 Btn bFlip = { 6, 268, 160, 26 };
+Btn bMenu = { 112, 4, 56, 22 };   // back to the Dick Deck menu, only shown when started from it
 
 bool inBtn(const Btn &b, int x, int y) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
 void drawBtn(const Btn &b, const char *s, bool on) {
@@ -732,6 +733,7 @@ void drawTitle() {
   zoneIdx = (millis() / 4000) % 5;
   camY -= 0.6f;
   drawSky();
+  if (onDeck && touchBoard) drawBtn(bMenu, "MENU", false);
   textC("ASCEND", 46, 4, C_GOLD);
   textC("MINI", 82, 2, C_RED);
   char buf[32];
@@ -771,6 +773,7 @@ void drawOver() {
   textC(buf, 168, 1, C_WHITE);
   textC(newBest ? "NEW BEST" : "", 182, 1, C_GOLD);
   if (overT > 40 && (millis() / 500) % 2) textC("TAP TO CLIMB", 200, 1, C_WHITE);
+  if (onDeck && touchBoard) drawBtn(bMenu, "MENU", false);
 }
 
 // ---------- Dick Deck ----------
@@ -828,7 +831,8 @@ void loop() {
     if (tapPressed) {
       bool used = false;
       if (touchDown) {
-        if (inBtn(bCtrl, touchX, touchY)) { ctrlMode = hasImu ? 1 - ctrlMode : 1; prefs.putUChar("ctrl", ctrlMode); used = true; }
+        if (onDeck && inBtn(bMenu, touchX, touchY)) { cv->fillScreen(0xFFFF); cv->flush(); delay(100); ESP.restart(); }
+        else if (inBtn(bCtrl, touchX, touchY)) { ctrlMode = hasImu ? 1 - ctrlMode : 1; prefs.putUChar("ctrl", ctrlMode); used = true; }
         else if (inBtn(bAxis, touchX, touchY)) { tiltAxis = 1 - tiltAxis; prefs.putUChar("axis", tiltAxis); tiltZero = tiltRaw(); used = true; }
         else if (inBtn(bFlip, touchX, touchY)) { tiltFlip = 1 - tiltFlip; prefs.putUChar("flip", tiltFlip); used = true; }
       }
@@ -842,6 +846,7 @@ void loop() {
   } else {
     overT++;
     for (int i = 0; i < NPART; i++) if (parts[i].life > 0) { parts[i].x += parts[i].vx; parts[i].y += parts[i].vy; parts[i].life--; }
+    if (onDeck && touchBoard && tapPressed && touchDown && inBtn(bMenu, touchX, touchY)) { cv->fillScreen(0xFFFF); cv->flush(); delay(100); ESP.restart(); }
     if (overT > 40 && tapPressed) { state = S_TITLE; }
     drawOver();
   }
