@@ -12,11 +12,12 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include "game_types.h"
+#include "deck_scores.h"
 
 #define FW_NAME "ascend-mini"
 // Dick Deck menu reads this to name the game in its slot
 __attribute__((used)) const char DECK_NAME[] = "DDNAME:Ascend";
-#define FW_VERSION "6"
+#define FW_VERSION "7"
 
 #define SW 172
 #define SH 320
@@ -337,6 +338,8 @@ int zoneIdx;
 int bannerT;
 uint32_t frameN;
 bool newBest;
+int newRank = -1;
+DeckScores scores;
 
 enum { S_TITLE, S_PLAY, S_OVER };
 uint8_t state = S_TITLE;
@@ -391,6 +394,7 @@ void newGame() {
   coins = 0; gems = 0;
   zoneIdx = 0; bannerT = 90;
   newBest = false;
+  newRank = -1;
   tiltZero = tiltRaw();
 }
 
@@ -577,7 +581,9 @@ void update() {
   if (py > camY + SH + 20) {
     state = S_OVER;
     overT = 0;
-    if (heightM > bestH) { bestH = heightM; newBest = true; prefs.putUInt("best", bestH); }
+    newRank = scores.add(heightM);
+    newBest = newRank == 0;
+    bestH = scores.best();
   }
 }
 
@@ -763,16 +769,28 @@ void drawTitle() {
 
 void drawOver() {
   drawWorld();
-  cv->fillRect(14, 100, SW - 28, 120, rgb(10, 18, 40));
-  cv->drawRect(14, 100, SW - 28, 120, C_BLUE);
-  textC("FELL", 112, 3, C_RED);
+  cv->fillRect(10, 40, SW - 20, 236, rgb(10, 18, 40));
+  cv->drawRect(10, 40, SW - 20, 236, C_BLUE);
+  textC("FELL", 50, 3, C_RED);
   char buf[32];
   snprintf(buf, sizeof(buf), "%lum", (unsigned long)heightM);
-  textC(buf, 144, 2, C_GOLD);
+  textC(buf, 80, 2, C_GOLD);
   snprintf(buf, sizeof(buf), "COINS %lu  GEMS %lu", (unsigned long)coins, (unsigned long)gems);
-  textC(buf, 168, 1, C_WHITE);
-  textC(newBest ? "NEW BEST" : "", 182, 1, C_GOLD);
-  if (overT > 40 && (millis() / 500) % 2) textC("TAP TO CLIMB", 200, 1, C_WHITE);
+  textC(buf, 102, 1, C_WHITE);
+  textC(newBest ? "NEW BEST" : (newRank > 0 ? "NEW HIGH SCORE" : ""), 116, 1, C_GOLD);
+  textC("HIGH SCORES", 134, 1, C_DIM);
+  cv->drawFastHLine(24, 145, SW - 48, C_DIM);
+  for (int i = 0; i < scores.count; i++) {
+    cv->setTextSize(1);
+    cv->setTextColor(i == newRank ? C_GOLD : C_WHITE);
+    cv->setCursor(22, 152 + i * 16);
+    cv->print(scores.list[i].tag);
+    snprintf(buf, sizeof(buf), "%lum", (unsigned long)scores.list[i].score);
+    cv->setCursor(SW - 22 - strlen(buf) * 6, 152 + i * 16);
+    cv->print(buf);
+  }
+  if (scores.count == 0) textC("NONE YET", 156, 1, C_DIM);
+  if (overT > 40 && (millis() / 500) % 2) textC("TAP TO CLIMB", 256, 1, C_WHITE);
   if (onDeck && touchBoard) drawBtn(bMenu, "MENU", false);
 }
 
@@ -805,7 +823,10 @@ void setup() {
   setupDisplay();
   imuInit();
   prefs.begin("ascend", false);
-  bestH = prefs.getUInt("best", 0);
+  scores.begin(prefs);
+  uint32_t oldBest = prefs.getUInt("best", 0);   // best height from before the table existed
+  if (oldBest > 0 && scores.count == 0) scores.add(oldBest);
+  bestH = scores.best();
   ctrlMode = prefs.getUChar("ctrl", 0);
   tiltAxis = prefs.getUChar("axis", 0);
   tiltFlip = prefs.getUChar("flip", 0);
