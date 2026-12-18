@@ -12,7 +12,7 @@
 #include "game_types.h"
 
 #define FW_NAME "ascend-mini"
-#define FW_VERSION "1"
+#define FW_VERSION "2"
 
 #define SW 172
 #define SH 320
@@ -132,21 +132,48 @@ bool i2cPing(uint8_t addr) {
   return Wire.endTransmission() == 0;
 }
 
+uint8_t i2cReadReg(uint8_t addr, uint8_t reg, bool &ok) {
+  ok = false;
+  Wire.beginTransmission(addr);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return 0;
+  if (Wire.requestFrom((uint16_t)addr, (size_t)1, true) != 1) return 0;
+  ok = true;
+  return Wire.read();
+}
+
+// The touch board is only picked when its IMU answers with its real chip id.
+// A plain board has nothing on GPIO18 and 19, so a bus that acks every address
+// (floating lines) or a missing chip id both fall back to the plain board.
 void detectBoard() {
+  pinMode(T_SDA, INPUT_PULLUP);
+  pinMode(T_SCL, INPUT_PULLUP);
+  delay(5);
+  bool linesHigh = digitalRead(T_SDA) == HIGH && digitalRead(T_SCL) == HIGH;
+  if (!linesHigh) { touchBoard = false; return; }
+  Wire.begin(T_SDA, T_SCL);
+  Wire.setClock(100000);
+  if (i2cPing(0x10) || i2cPing(0x77)) { Wire.end(); touchBoard = false; return; }
+  bool ok;
+  for (uint8_t a : { (uint8_t)0x6B, (uint8_t)0x6A }) {
+    uint8_t id = i2cReadReg(a, 0x00, ok);
+    if (ok && id == 0x05) { hasImu = true; imuAddr = a; break; }
+  }
+  if (!hasImu) { Wire.end(); touchBoard = false; return; }
+  touchBoard = true;
   pinMode(T_TP_RST, OUTPUT);
   digitalWrite(T_TP_RST, LOW);
   delay(20);
   digitalWrite(T_TP_RST, HIGH);
   delay(200);
-  Wire.begin(T_SDA, T_SCL);
   Wire.setClock(400000);
   hasTouch = i2cPing(TOUCH_ADDR);
-  if (i2cPing(0x6B)) { hasImu = true; imuAddr = 0x6B; }
-  else if (i2cPing(0x6A)) { hasImu = true; imuAddr = 0x6A; }
-  touchBoard = hasTouch || hasImu;
 }
 
 void setupDisplay() {
+  // the microSD slot shares the screen's SPI lines on both boards, so keep the card off the bus
+  pinMode(4, OUTPUT);
+  digitalWrite(4, HIGH);
   if (touchBoard) {
     bus = new Arduino_ESP32SPI(T_DC, T_CS, T_SCK, T_MOSI, GFX_NOT_DEFINED);
     panel = new Arduino_ST7789(bus, T_RST, 0, false, SW, SH, 34, 0, 34, 0);
@@ -158,7 +185,7 @@ void setupDisplay() {
   } else {
     bus = new Arduino_ESP32SPI(P_DC, P_CS, P_SCK, P_MOSI, GFX_NOT_DEFINED);
     panel = new Arduino_ST7789(bus, P_RST, 0, true, SW, SH, 34, 0, 34, 0);
-    panel->begin(80000000);
+    panel->begin(40000000);
     pinMode(P_BL, OUTPUT);
     digitalWrite(P_BL, HIGH);
   }

@@ -4708,12 +4708,18 @@ const MINI = {
     if (this.loaded) return;
     this.loaded = true;
     const box = this.el('miniFlash');
-    if (!('serial' in navigator)) {
+    if (!('serial' in navigator) && !('usb' in navigator)) {
       this.el('miniNote').textContent = 'This browser cannot reach USB boards. Open this page in Chrome on Android or on a computer.';
       return;
     }
     this.el('miniNote').textContent = 'Loading the flasher.';
     try {
+      // Chrome on Android only lists Bluetooth serial ports, so USB boards go through WebUSB there.
+      const android = /Android/i.test(navigator.userAgent);
+      if ('usb' in navigator && (android || !('serial' in navigator))) {
+        const mod = await import('https://cdn.jsdelivr.net/npm/web-serial-polyfill@1.0.15/dist/serial.js');
+        Object.defineProperty(navigator, 'serial', { value: mod.serial, configurable: true });
+      }
       await import('https://unpkg.com/esp-web-tools@10.2.1/dist/web/install-button.js?module');
       box.innerHTML = '<esp-web-install-button manifest="mini/ascend-mini-manifest.json"><button slot="activate">FLASH ASCEND</button></esp-web-install-button>';
       this.el('miniNote').textContent = 'Flashing replaces whatever the board runs now.';
