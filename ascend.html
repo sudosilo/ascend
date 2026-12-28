@@ -9,7 +9,16 @@
 ╔══════════════════════════════════════════════════════════════╗
 ║  ITERATION MANIFEST - READ THIS FIRST                        ║
 ╠══════════════════════════════════════════════════════════════╣
-║  CURRENT BUILD : v2.0 - FUEL MODE                            ║
+║  CURRENT BUILD : v2.1 - CHARACTERS AND GLITCHES              ║
+║  v2.1: six characters picked in the ☰ overlay (HEROES), looks ║
+║        only. Red GLITCH pickups are power-downs: mirrored,   ║
+║        upside down, big pixels, screen tear, lights out, for ║
+║        GLITCH_TIME. They sit at platform edges so you can    ║
+║        dodge them, on their own spacing (GLITCH_GAP). The    ║
+║        score and timers stay readable through a glitch.      ║
+║        Mouse click now starts and restarts the game.         ║
+║        ascend-store/build-ascend-stores-v1.py packs every    ║
+║        store build from this file with this version number.  ║
 ║  v2.0: FUEL mode on the side scroll engine (SIDE.fuelOn).    ║
 ║        Fuel drains as you go, gems and fuel cans refill it,  ║
 ║        empty tank ends the run. The road is cut into         ║
@@ -195,6 +204,13 @@
     border: 1px solid #3d8bff; background: transparent; color: #6fb0ff;
   }
   #lbModes button.on { background: #3d8bff; color: #fff; }
+  #lbHeroes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+  #lbHeroes button {
+    height: 84px; padding: 6px 0; font: bold 11px monospace; border-radius: 6px;
+    border: 1px solid #3d8bff; background: transparent; color: #6fb0ff;
+  }
+  #lbHeroes canvas { display: block; width: 48px; height: 54px; margin: 0 auto 4px; }
+  #lbHeroes button.on { background: #1d3f86; color: #fff; border: 2px solid #8cc4ff; }
   #lbStatus { min-height: 18px; margin: 10px 0; font-size: 11px; color: #8aa0c8; }
   #lbList { list-style: none; }
   #lbList li {
@@ -258,6 +274,8 @@
     <button id="modeSide" data-mode="side">SIDE SCROLL</button>
     <button id="modeFuel" data-mode="fuel">FUEL</button>
   </div>
+  <label>CHARACTER</label>
+  <div id="lbHeroes"></div>
   <label>CAREER LEVEL</label>
   <div id="lbLevel">
     <button id="lvPrev">◀</button>
@@ -271,7 +289,7 @@
     <button data-opt="buzz">VIBRATE</button>
     <button data-opt="ghost">GHOST</button>
   </div>
-  <label>MINI DISPLAY</label>
+  <label id="miniLbl">MINI DISPLAY</label>
   <button id="miniBtn">PLAY ON MINI DISPLAY</button>
   <h2 id="lbTitle">LEADERBOARD</h2>
   <label for="lbName">YOUR NAME</label>
@@ -282,6 +300,7 @@
   <button id="lbClose">CLOSE</button>
 </div>
 <script>
+const ASCEND_VERSION = 'v2.1';
 // ════════════════════════════════════════════════════════════
 //  CONFIG
 // ════════════════════════════════════════════════════════════
@@ -367,6 +386,13 @@ function handleTouchStart(e) {
   }
   updateTouchZones(e);
 }
+
+// Mouse click starts and restarts on a computer; the keyboard plays.
+canvas.addEventListener('mousedown', () => {
+  if (state === STATE.PLAYING || performance.now() - stateSince < 700) return;
+  SFX.unlock();
+  if (state === STATE.RESULT) advanceFromResult(); else setState(STATE.PLAYING);
+});
 
 function handleTouchMove(e) {
   e.preventDefault();
@@ -466,6 +492,7 @@ function generateUpTo(targetY) {
     }
     platforms.push(np);
     maybeSpawnPowerup(np);
+    maybeSpawnGlitch(np);
     maybeSpawnGem(np);
     maybeSpawnToken(np);
     maybeSpawnTurret(np);
@@ -508,6 +535,7 @@ function respawnFromY() {
   steadies = [];
   oddities = [];
   platsSincePU = Math.floor(POWERUP_GAP / 2);
+  platsSinceGlitch = 6;
   jewels = [];
   turrets = []; bullets = [];
   gliders = [];
@@ -859,6 +887,8 @@ const GHOST = {
 //  PLAYER
 // ════════════════════════════════════════════════════════════
 let player;
+let heroFace = 1;
+function heroFacing() { if (player.vx > 0.4) heroFace = 1; else if (player.vx < -0.4) heroFace = -1; return heroFace; }
 
 function initPlayer() {
   player = {
@@ -880,6 +910,8 @@ function initPlayer() {
     sizeTime:    0,
     staticTime:  0,
     slowTime:    0,
+    glitchTime:  0,
+    glitchKind:  '',
     trailTime:   0,
     trailPal:    'rainbow',
     hasGlider:   false,
@@ -996,6 +1028,7 @@ const audio = {
     bgStart:     () => {},
     token:       () => { if (SFX.ok('token')) [659, 880, 1175].forEach((f, i) => SFX.tone('triangle', f, 0, 0.1, 0.13, i * 0.05)); buzz(30); },
     wrong:       () => { if (SFX.ok('wrong', 300)) { SFX.tone('sawtooth', 160, 90, 0.3, 0.14); } buzz([80, 50, 80]); },
+    glitch:      () => { if (SFX.ok('glitch')) { SFX.tone('sawtooth', 700, 70, 0.4, 0.1); SFX.tone('square', 90, 140, 0.3, 0.08, 0.1); SFX.noise(0.25, 0.25, 4000); } buzz([70, 40, 30, 40, 70]); },
     spent:       () => { if (SFX.ok('spent')) SFX.tone('sine', 900, 200, 0.5, 0.14); buzz([30, 30, 30]); },
     bonk:        () => { if (SFX.ok('bonk', 120)) { SFX.tone('square', 180, 110, 0.08, 0.14); SFX.noise(0.05, 0.2, 800); } buzz(25); },
     warp:        () => { if (SFX.ok('warp')) { SFX.tone('sine', 1400, 120, 0.45, 0.14); SFX.noise(0.4, 0.15, 3000); } buzz(70); },
@@ -1613,12 +1646,13 @@ function setPlayerSize(scale) {
 function updateOddities(ms) {
   const pcx = player.x + player.w / 2;
   const pcy = player.y + player.h / 2;
-  const reach = 20 + player.w / 2;
   for (const o of oddities) {
     if (o.taken) continue;
+    const reach = (o.kind === 'glitch' ? 11 : 20) + player.w / 2;
     const dx = pcx - o.x, dy = pcy - o.y;
     if (dx * dx + dy * dy > reach * reach) continue;
     o.taken = true;
+    if (o.kind === 'glitch') glitchFx.hit(); else
     if (o.kind === 'slowmo') {
       player.slowTime = SLOWMO_TIME;
       showBanner('SLOW-MO');
@@ -1645,7 +1679,7 @@ function updateOddities(ms) {
       const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4;
       particles.push({ x: o.x, y: o.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         life: 1, decay: 0.03, size: 2 + Math.random() * 3,
-        hue: o.kind === 'static' ? Math.random() * 360 : 210, type: 'splash' });
+        hue: o.kind === 'static' ? Math.random() * 360 : o.kind === 'glitch' ? 350 : 210, type: 'splash' });
     }
   }
   oddities = oddities.filter(o => !o.taken && (mode === 'challenge' || keepY(o.y)));
@@ -1663,6 +1697,10 @@ function updateOddities(ms) {
   if (player.slowTime > 0) {
     player.slowTime -= ms;
     if (player.slowTime <= 0) { player.slowTime = 0; showBanner('BACK TO FULL SPEED'); audio.triggers.spent(); }
+  }
+  if (player.glitchTime > 0) {
+    player.glitchTime -= ms;
+    if (player.glitchTime <= 0) { player.glitchTime = 0; showBanner('PICTURE FIXED'); audio.triggers.spent(); }
   }
   if (player.trailTime > 0) {
     player.trailTime -= ms;
@@ -1682,6 +1720,7 @@ function drawOddities(time) {
   for (const o of oddities) {
     if (offView(o.y, 24)) continue;
     const y = o.y + Math.sin(time * 0.004 + o.ph) * 3;
+    if (o.kind === 'glitch') { drawGlitchPickup(o, y, time); continue; }
     ctx.globalAlpha = 0.3 + 0.2 * Math.abs(Math.sin(time * 0.005 + o.ph));
     ctx.fillStyle = o.kind === 'static' ? 'hsl(' + ((time * 0.3) % 360) + ',100%,60%)' : '#3d8bff';
     ctx.beginPath(); ctx.arc(o.x, y, 14, 0, Math.PI * 2); ctx.fill();
@@ -1805,6 +1844,165 @@ const staticFx = {
     ctx.restore();
   },
 };
+
+// ════════════════════════════════════════════════════════════
+//  CHARACTERS: looks only, every one runs on the same physics
+//  Rects are [color, x, y, w, h] in the 14 x 22 body box, facing right.
+//  BLUE PHONE EDIT
+// ════════════════════════════════════════════════════════════
+const HEROES = {
+  block:    { name: 'BLOCK' },
+  sprocket: { name: 'SPROCKET', leg: '#6d7fa6', eye: [[5, 5], [9, 5]], eyeCol: '#44e0ff', eyeOff: '#1f5f7a', body: [
+    ['#9fb3d9', 6, -3, 2, 5], ['#ff4466', 5, -5, 4, 3], ['#9fb3d9', 1, 1, 12, 9], ['#14203f', 3, 4, 10, 4],
+    ['#7d92bd', 0, 11, 14, 7], ['#3d8bff', 3, 12, 8, 5], ['#ffd21a', 6, 13, 2, 3]] },
+  croaker:  { name: 'CROAKER', leg: '#2a9e58', eye: [[3, 1], [10, 1]], eyeCol: '#10241a', eyeOff: '#35c46a', body: [
+    ['#35c46a', 1, -1, 5, 6], ['#35c46a', 8, -1, 5, 6], ['#ffffff', 2, 0, 4, 4], ['#ffffff', 9, 0, 4, 4],
+    ['#35c46a', 0, 4, 14, 7], ['#0f5a30', 4, 8, 9, 1], ['#35c46a', 1, 11, 12, 7], ['#c8f5a8', 5, 13, 7, 5], ['#3d8bff', 0, 11, 14, 2]] },
+  cosmo:    { name: 'COSMO', leg: '#b9c6e0', eye: [], body: [
+    ['#8a9bc0', -3, 10, 4, 7], ['#f2f6ff', 0, 0, 14, 10], ['#1f4fb0', 4, 2, 10, 6], ['#bfe0ff', 6, 3, 3, 2],
+    ['#dfe7f7', 1, 10, 12, 8], ['#ff8c1a', 1, 12, 12, 2], ['#3d8bff', 8, 15, 3, 2]] },
+  waddles:  { name: 'WADDLES', leg: '#ff8c1a', eye: [[8, 4]], eyeCol: '#14203f', eyeOff: '#e8b400', body: [
+    ['#ffd21a', -3, 11, 4, 3], ['#ffd21a', 2, 0, 10, 10], ['#ff8c1a', 11, 5, 6, 3], ['#ffd21a', 0, 10, 13, 8],
+    ['#e8b400', 2, 12, 6, 4], ['#3d8bff', 2, -1, 10, 3], ['#2a62c9', 9, 1, 5, 2]] },
+  wisp:     { name: 'WISP', leg: null, eye: [[6, 10], [10, 10]], eyeCol: '#14203f', eyeOff: '#bfe0ff', body: [
+    ['#3d8bff', 6, -4, 3, 5], ['#3d8bff', 3, 0, 8, 7], ['#3d8bff', 0, 6, 14, 14], ['#8cc4ff', 3, 6, 9, 13], ['#e9f6ff', 5, 9, 7, 9]] },
+};
+const HERO_IDS = Object.keys(HEROES);
+let hero = HEROES[localStorage.getItem('ascendHero')] ? localStorage.getItem('ascendHero') : 'block';
+
+// Draws a character into the box x, y, w, h on any 2D context.
+function drawHero(c, id, x, y, w, h, o) {
+  const themeCol = o.col || CFG.PLAYER, A = HEROES[id];
+  if (id === 'block') {
+    const a0 = c.globalAlpha;
+    c.globalAlpha = a0 * 0.3; c.fillStyle = '#ffffff';
+    c.fillRect(x - 2, y - 2, w + 4, h + 4);
+    c.globalAlpha = a0; c.fillStyle = themeCol;
+    c.fillRect(x, y, w, h);
+    return;
+  }
+  const t = o.time || 0, run = o.ground && Math.abs(o.vx || 0) > 0.6;
+  c.save();
+  c.translate(x + w / 2, y);
+  c.scale((o.facing < 0 ? -1 : 1) * w / 14, h / 22);
+  c.translate(-7, 0);
+  const rects = A.body.slice();
+  if (A.leg) {
+    const s = run ? Math.sin(t * 0.03) : 0, up = o.ground ? 0 : 1;
+    rects.push([A.leg, 2, 18, 4, 4 - (s > 0.2 ? 2 : 0) - up], [A.leg, 8, 18, 4, 4 - (s < -0.2 ? 2 : 0) - up]);
+  } else {
+    const f = Math.round(Math.sin(t * 0.012) * 2);   // flame flicker
+    rects.push(['#3d8bff', 1 + f, -2 - (f & 1), 2, 3], ['#8cc4ff', 11 - f, 1 + (f & 1), 2, 3], ['#3d8bff', 1, 20, 3, 2], ['#3d8bff', 6, 20, 3, 2], ['#3d8bff', 11, 20, 2, 2]);
+  }
+  // outline that reads on dark and on bright skies
+  c.fillStyle = hexRgb(themeCol)[0] > 128 ? '#c9ddff' : '#0f1a38';
+  for (const r of rects) c.fillRect(r[1] - 1, r[2] - 1, r[3] + 2, r[4] + 2);
+  for (const r of rects) { c.fillStyle = r[0]; c.fillRect(r[1], r[2], r[3], r[4]); }
+  const blink = (t % 3200) < 130;
+  c.fillStyle = blink ? A.eyeOff : A.eyeCol;
+  for (const e of A.eye) c.fillRect(e[0], e[1] + (blink ? 1 : 0), 2, blink ? 1 : 3);
+  c.restore();
+}
+
+// ════════════════════════════════════════════════════════════
+//  GLITCHES: power-downs that mess with the picture, never the physics
+//  Red pickups at the edge of wide platforms, so they can be dodged.
+//  BLUE PHONE EDIT
+// ════════════════════════════════════════════════════════════
+const GLITCH_TIME = 8000;     // ms
+const GLITCH_GAP  = 20;       // minimum platforms between two glitches
+const GLITCH_ROLL = 0.28;
+const GLITCH_NAMES = { mirror: 'MIRRORED', flip: 'UPSIDE DOWN', mosaic: 'BIG PIXELS', tear: 'SCREEN TEAR', blackout: 'LIGHTS OUT' };
+let platsSinceGlitch = 0;
+function glitchReady(gap) {
+  platsSinceGlitch++;
+  if (platsSinceGlitch < gap || Math.random() > GLITCH_ROLL) return false;
+  platsSinceGlitch = 0;
+  return true;
+}
+function maybeSpawnGlitch(p) {
+  if (p.vx || p.w < 78 || platsSincePU < 4) { platsSinceGlitch++; return; }
+  if (!glitchReady(GLITCH_GAP)) return;
+  oddities.push({ kind: 'glitch', x: Math.random() < 0.5 ? p.x + 9 : p.x + p.w - 9, y: p.y - 14, taken: false, ph: Math.random() * 6.28 });
+}
+
+const glitchFx = {
+  cv: null, cx: null, sm: null, sx: null, last: '',
+  hit() {
+    const ids = Object.keys(GLITCH_NAMES).filter(k => k !== this.last);
+    this.last = ids[Math.floor(Math.random() * ids.length)];
+    player.glitchKind = this.last;
+    player.glitchTime = GLITCH_TIME;
+    showBanner('GLITCH! ' + GLITCH_NAMES[this.last]);
+    audio.triggers.glitch();
+  },
+  grab() {
+    if (!this.cv) {
+      this.cv = document.createElement('canvas'); this.cx = this.cv.getContext('2d');
+      this.sm = document.createElement('canvas'); this.sx = this.sm.getContext('2d');
+    }
+    if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
+    this.cx.drawImage(canvas, 0, 0);
+  },
+  // px, py: where the player is on screen
+  draw(px, py) {
+    if (!player || player.glitchTime <= 0) return;
+    const left = player.glitchTime, k = player.glitchKind, t = GLITCH_TIME - left;
+    const ease = Math.min(1, t / 400, left / 400);
+    ctx.save();
+    if (k === 'blackout') {
+      const r = 95 + (1 - ease) * Math.max(W, H);
+      const g = ctx.createRadialGradient(px, py, r * 0.55, px, py, r * 1.25);
+      g.addColorStop(0, 'rgba(4,8,20,0)');
+      g.addColorStop(1, 'rgba(4,8,20,0.96)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    } else if (k === 'mirror' || k === 'flip') {
+      this.grab();
+      ctx.fillStyle = '#0a1430'; ctx.fillRect(0, 0, W, H);
+      // the picture swings over like a card, so the change can be followed
+      const s = Math.cos(Math.PI * ease);
+      ctx.translate(W / 2, H / 2);
+      if (k === 'mirror') ctx.scale(s || 0.01, 1); else ctx.scale(1, s || 0.01);
+      ctx.drawImage(this.cv, -W / 2, -H / 2);
+    } else if (k === 'mosaic') {
+      this.grab();
+      const cell = 1 + ease * (7 + 2 * Math.sin(t / 500));
+      const sw = Math.max(1, Math.round(W / cell)), sh = Math.max(1, Math.round(H / cell));
+      this.sm.width = sw; this.sm.height = sh;
+      this.sx.drawImage(this.cv, 0, 0, sw, sh);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.sm, 0, 0, W, H);
+    } else {
+      this.grab();
+      const n = 14, bh = Math.ceil(H / n), step = Math.floor(t / 260);
+      for (let i = 0; i < n; i++) {
+        const j = Math.sin((i * 12.9 + step * 7.3)) * 43758.5, f = j - Math.floor(j);
+        const dx = Math.round((f - 0.5) * 46 * ease);
+        ctx.drawImage(this.cv, 0, i * bh, W, bh, dx, i * bh, W, bh);
+        ctx.globalAlpha = 0.35 * ease;
+        ctx.drawImage(this.cv, 0, i * bh, W, bh, dx + 6, i * bh, W, bh);
+        ctx.fillStyle = f > 0.7 ? '#3d8bff' : f < 0.2 ? '#ff4466' : 'rgba(0,0,0,0)';
+        ctx.globalAlpha = 0.16 * ease;
+        ctx.fillRect(0, i * bh, W, bh);
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.restore();
+  },
+};
+function drawGlitchPickup(o, y, time) {
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = '#ff2244';
+  ctx.beginPath(); ctx.arc(o.x, y, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+  const j = Math.floor(time / 180) % 3 - 1;
+  ctx.fillStyle = '#ff2244'; ctx.fillRect(o.x - 8 + j, y - 8, 16, 5);
+  ctx.fillStyle = '#c3122f'; ctx.fillRect(o.x - 8 - j, y - 3, 16, 5);
+  ctx.fillStyle = '#ff2244'; ctx.fillRect(o.x - 8 + j, y + 2, 16, 6);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(o.x - 1.5, y - 6, 3, 7); ctx.fillRect(o.x - 1.5, y + 3, 3, 3);
+  ctx.fillStyle = '#3d8bff'; ctx.fillRect(o.x + 9 + j, y - 1, 3, 2); ctx.fillRect(o.x - 12 + j, y + 4, 3, 2);
+}
 
 // ── POWER-UP PACING: one picker, spaced far apart ──────────────
 const POWERUP_GAP  = 14;     // minimum platforms between any two power-ups
@@ -2601,6 +2799,7 @@ const SIDE = {
     if (P.slowTime > 0) t.push('slow-mo ' + Math.ceil(P.slowTime / 1000) + 's');
     if (P.trailTime > 0) t.push('trail ' + Math.ceil(P.trailTime / 1000) + 's');
     if (P.staticTime > 0) t.push('static ' + Math.ceil(P.staticTime / 1000) + 's');
+    if (P.glitchTime > 0) t.push('glitch ' + Math.ceil(P.glitchTime / 1000) + 's');
     ctx.fillStyle = '#6fb0ff';
     ctx.font = 'bold 11px monospace';
     t.forEach((s, i) => ctx.fillText(s, bx, by + 26 + i * 16));
@@ -2675,6 +2874,7 @@ const SIDE = {
   },
   maybePU(x, y) {
     if (!this.fuelOn) return;
+    if (this.puGap > 1 && glitchReady(9)) { oddities.push({ kind: 'glitch', x, y, taken: false, ph: Math.random() * 6.28 }); return; }
     this.puGap++;
     if (this.puGap < 6 || Math.random() > 0.35) return;
     this.puGap = 0;
@@ -3289,6 +3489,9 @@ const SIDE = {
     if (player.chute) { if (player.hasGlider) drawGliderWing(); else drawParachute(); }
 
     const P = player;
+    const plain = hero === 'block' || P.rocketTimer > 0;
+    if (!plain) drawHero(ctx, hero, P.x, P.y, P.w, P.h, { col: z.Z.player, facing: P.facing, vx: P.vx, ground: P.onGround, time });
+    if (plain) {
     ctx.globalAlpha = 0.3;
     ctx.fillStyle = P.rocketTimer > 0 ? 'hsl(' + (20 + Math.sin(time * 0.02) * 15) + ', 100%, 60%)' : '#ffffff';
     ctx.fillRect(P.x - 2, P.y - 2, P.w + 4, P.h + 4);
@@ -3306,8 +3509,10 @@ const SIDE = {
     }
     ctx.fillStyle = '#3d8bff';
     ctx.fillRect(P.facing > 0 ? P.x + P.w - 5 : P.x + 2, P.y + 5, 3, 3);
+    }
     ctx.restore();
 
+    glitchFx.draw((P.x + P.w / 2 - this.camX) * this.S, (P.y + P.h / 2 - this.camY) * this.S);
     staticFx.draw(16.67 * worldRate());
     if (P.slowTime > 0) {
       const sg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
@@ -3410,6 +3615,7 @@ function initGame() {
   lives = GAUNTLET_LIVES; checkpoint = null; invulnT = 0; turrets = []; bullets = [];
   jewels = []; jewelScore = 0; jewelPlat = 0; for (const k in jewelSets) delete jewelSets[k];
   platsSincePU = Math.floor(POWERUP_GAP / 2);
+  platsSinceGlitch = 6;
   applyDifficulty();
   warpFlash       = 0;
   resetTokens();
@@ -3814,17 +4020,13 @@ function render(time) {
     ctx.arc(cx, player.y + 7, 3, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(player.x - 2, player.y - 2, player.w + 4, player.h + 4);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = theme().player;
-    ctx.fillRect(player.x, player.y, player.w, player.h);
+    drawHero(ctx, hero, player.x, player.y, player.w, player.h, { col: theme().player, facing: heroFacing(), vx: player.vx, ground: player.onGround, time });
   }
 
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  glitchFx.draw(player.x + player.w / 2, player.y + player.h / 2 - cameraY);
   staticFx.draw(16.67 * worldRate());
   if (player && player.slowTime > 0) {
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
@@ -4024,6 +4226,13 @@ function drawHUD() {
     ctx.textAlign = 'right';
   }
 
+  if (player && player.glitchTime > 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ff6688';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText('glitch ' + Math.ceil(player.glitchTime / 1000) + 's', W / 2, 28);
+    ctx.textAlign = 'right';
+  }
   // Parachute indicator
   if (player && !player.onGround && !player.chute && player.vy > 0) {
     const pct = Math.min(player.fallTimer / CFG.CHUTE_DEPLOY_S, 1);
@@ -4053,10 +4262,12 @@ function drawMenu() {
   ctx.font = 'bold 32px monospace';
   ctx.textAlign = 'center';
   ctx.fillText('ASCEND', W / 2, H / 2 - 30);
+  const mt = performance.now(), hop = Math.abs(Math.sin(mt * 0.004)) * 16;
+  drawHero(ctx, hero, W / 2 - 21, H / 2 - 162 - hop, 42, 66, { facing: Math.sin(mt * 0.0008) < 0 ? -1 : 1, ground: hop < 2, time: mt });
   ctx.fillStyle = '#6fb0ff';
   ctx.font = 'bold 12px monospace';
   ctx.fillText(mode === 'gauntlet' ? 'RUN THE GAUNTLET' : mode === 'jewels' ? 'JEWELS MODE' : mode === 'career' ? 'CAREER  LEVEL ' + careerLevel + '  REACH ' + LEVEL_TARGET(careerLevel) + 'm'
-    : mode === 'challenge' ? 'CHALLENGE MODE' : mode === 'side' ? 'SIDE SCROLL MARATHON' : mode === 'fuel' ? 'FUEL MODE' : 'MARATHON MODE', W / 2, H / 2 - 54);
+    : mode === 'challenge' ? 'CHALLENGE MODE' : mode === 'side' ? 'SIDE SCROLL MARATHON' : mode === 'fuel' ? 'FUEL MODE' : 'MARATHON MODE', W / 2, H / 2 - 62);
 
   ctx.fillStyle = CFG.UI_DIM;
   ctx.font = '13px monospace';
@@ -4083,7 +4294,10 @@ function drawMenu() {
   }
   ctx.fillStyle = '#6fb0ff';
   ctx.font = '11px monospace';
-  ctx.fillText('☰ global leaderboard', W / 2, H / 2 + 100);
+  ctx.fillText('☰ characters, modes, leaderboard', W / 2, H / 2 + 100);
+  ctx.fillStyle = '#3d8bff';
+  ctx.font = 'bold 11px monospace';
+  ctx.fillText('NEW IN ' + ASCEND_VERSION + '  characters, red glitches to dodge', W / 2, H / 2 + 146);
 }
 
 function drawNamePrompt(y) {
@@ -4186,7 +4400,7 @@ function loop(ts) {
   }
 }
 function tick(ts) {
-  const ms = Math.min(ts - lastTs, 50); // cap spike
+  const ms = Math.max(0, Math.min(ts - lastTs, 50)); // cap spike
   const dt = ms / 16.67;
   lastTs = ts;
 
@@ -4398,6 +4612,20 @@ const LB = {
     this.postedS = sameName ? parseInt(localStorage.getItem('ascendPostedS') || '0') : 0;
     this.postedF = sameName ? parseInt(localStorage.getItem('ascendPostedF') || '0') : 0;
     this.setMode(mode);
+    HERO_IDS.forEach(id => {
+      const b = document.createElement('button'), cv = document.createElement('canvas');
+      cv.width = 96; cv.height = 108;
+      drawHero(cv.getContext('2d'), id, 27, 24, 42, 66, { facing: 1, ground: true, time: 1000 });
+      b.append(cv, HEROES[id].name);
+      b.className = id === hero ? 'on' : '';
+      b.addEventListener('click', () => {
+        hero = id;
+        localStorage.setItem('ascendHero', id);
+        [...this.el('lbHeroes').children].forEach(k => { k.className = k === b ? 'on' : ''; });
+        SFX.unlock(); audio.triggers.coin();
+      });
+      this.el('lbHeroes').appendChild(b);
+    });
     document.querySelectorAll('#lbOpts button').forEach(b => {
       const k = b.dataset.opt;
       b.className = SETTINGS[k] ? 'on' : '';

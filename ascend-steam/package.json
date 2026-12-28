@@ -1,7 +1,7 @@
 {
   "name": "ascend-steam",
   "productName": "Ascend",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "description": "Ascend endless climbing game, desktop build for Steam",
   "author": "Mohave Technology Group",
   "main": "ascend-steam-main.js",

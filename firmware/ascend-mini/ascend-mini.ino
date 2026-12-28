@@ -1,4 +1,5 @@
-// Ascend Mini v1
+// Ascend Mini
+// v8 BLUE PHONE EDIT: the six characters and the red glitch power-downs from Ascend v2.1
 // Ascend for the Waveshare ESP32-C6 1.47 inch boards (mini displays).
 // Touch board (ESP32-C6-Touch-LCD-1.47): JD9853 screen, AXS5106L touch, QMI8658 6 axis IMU.
 // Plain board (ESP32-C6-LCD-1.47): ST7789 screen, BOOT button only.
@@ -17,7 +18,7 @@
 #define FW_NAME "ascend-mini"
 // Dick Deck menu reads this to name the game in its slot
 __attribute__((used)) const char DECK_NAME[] = "DDNAME:Ascend";
-#define FW_VERSION "7"
+#define FW_VERSION "8"
 
 #define SW 172
 #define SH 320
@@ -291,6 +292,7 @@ uint8_t ctrlMode = 0;   // 0 tilt, 1 touch zones
 uint8_t tiltAxis = 0;   // 0 X, 1 Y
 uint8_t tiltFlip = 0;
 uint32_t bestH = 0;
+uint8_t hero = 0;       // which character, 0 is the classic block
 float tiltZero = 0;
 
 float tiltRaw() { return tiltAxis == 0 ? accX : accY; }
@@ -339,6 +341,10 @@ int bannerT;
 uint32_t frameN;
 bool newBest;
 int newRank = -1;
+int glitchT = 0;        // frames left on a glitch
+uint8_t glitchKind = 0;
+int platsSinceGlitch = 0;
+uint32_t glitchBannerF = 0;
 DeckScores scores;
 
 enum { S_TITLE, S_PLAY, S_OVER };
@@ -359,6 +365,8 @@ void burst(float x, float y, int n, uint16_t col, float sp) {
   }
 }
 
+float glitchX(const Plat &p) { return ((int)p.y & 1) ? p.x + 6 : p.x + p.w - 6; }
+
 void genPlat(int i) {
   float diff = min(1.0f, heightM / 2500.0f);
   float gap = frand(44, 60 + diff * 22);
@@ -376,6 +384,10 @@ void genPlat(int i) {
   p.coin = frand(0, 1) < 0.45f;
   p.gem = !p.coin && frand(0, 1) < 0.18f;
   p.rocket = !p.coin && !p.gem && frand(0, 1) < 0.035f;
+  // glitches sit at the edge of wide still platforms so they can be dodged
+  platsSinceGlitch++;
+  p.glitch = !p.rocket && p.type == T_NORMAL && p.w >= 44 && platsSinceGlitch > 18 && frand(0, 1) < 0.3f;
+  if (p.glitch) platsSinceGlitch = 0;
 }
 
 void newGame() {
@@ -385,7 +397,7 @@ void newGame() {
   genY = 300;
   heightM = 0;
   // ground slab
-  plats[0] = { 0, 300, (float)SW, 0, T_NORMAL, true, false, false, false };
+  plats[0] = { 0, 300, (float)SW, 0, T_NORMAL, true, false, false, false, false };
   genY = 300;
   for (int i = 1; i < NPLAT; i++) genPlat(i);
   px = SW / 2 - PW / 2; py = 300 - PH; pvx = 0; pvy = 0;
@@ -393,6 +405,7 @@ void newGame() {
   camY = 0;
   coins = 0; gems = 0;
   zoneIdx = 0; bannerT = 90;
+  glitchT = 0;
   newBest = false;
   newRank = -1;
   tiltZero = tiltRaw();
@@ -541,6 +554,12 @@ void update() {
     Plat &p = plats[i];
     if (!p.live) continue;
     float ix = p.x + p.w / 2, iy = p.y - 10;
+    if (p.glitch && fabsf(px + PW / 2 - glitchX(p)) < 8 && fabsf(py + PH / 2 - iy) < 10) {
+      p.glitch = false;
+      glitchKind = (glitchKind + 1 + (int)frand(0, 3.99f)) % 5;   // never the same one twice in a row
+      glitchT = 480;
+      burst(glitchX(p), iy, 14, C_RED, 2.0f);
+    }
     if (!(p.coin || p.gem || p.rocket)) continue;
     if (fabsf(px + PW / 2 - ix) < 9 && fabsf(py + PH / 2 - iy) < 11) {
       if (p.coin) { coins++; burst(ix, iy, 8, C_GOLD, 1.6f); }
@@ -563,6 +582,7 @@ void update() {
   for (int i = 0; i < NPLAT; i++) {
     if (plats[i].live && plats[i].y > camY + SH + 30) plats[i].live = false;
   }
+  if (glitchT > 0) glitchT--;
   while (genY > camY - 60) {
     int slot = -1;
     for (int i = 0; i < NPLAT; i++) if (!plats[i].live) { slot = i; break; }
@@ -646,11 +666,106 @@ void drawPlat(const Plat &p) {
     cv->fillTriangle(ix, iy - 5, ix - 4, iy, ix + 4, iy, gc);
     cv->fillTriangle(ix, iy + 5, ix - 4, iy, ix + 4, iy, gc);
   }
+  if (p.glitch) {
+    int gx = (int)glitchX(p), j = (int)(frameN / 10) % 3 - 1;
+    cv->fillRect(gx - 5 + j, iy - 5, 10, 4, C_RED);
+    cv->fillRect(gx - 5 - j, iy - 1, 10, 3, rgb(195, 18, 47));
+    cv->fillRect(gx - 5 + j, iy + 2, 10, 4, C_RED);
+    cv->fillRect(gx - 1, iy - 4, 2, 5, C_WHITE);
+    cv->fillRect(gx - 1, iy + 3, 2, 2, C_WHITE);
+    cv->drawPixel(gx + 6 + j, iy, C_BLUE);
+  }
   if (p.rocket) {
     cv->fillRect(ix - 2, iy - 4, 5, 8, C_WHITE);
     cv->fillTriangle(ix - 2, iy - 4, ix + 2, iy - 4, ix, iy - 8, C_RED);
     cv->fillTriangle(ix - 4, iy + 4, ix - 2, iy, ix - 2, iy + 4, C_RED);
     cv->fillTriangle(ix + 4, iy + 4, ix + 2, iy, ix + 2, iy + 4, C_RED);
+  }
+}
+
+// ---------- characters ----------
+// Looks only. Rects sit in the 10 x 14 body box and face right.
+#define NHERO 6
+const char *heroNames[NHERO] = { "BLOCK", "SPROCKET", "CROAKER", "COSMO", "WADDLES", "WISP" };
+#define HC(r, g, b) (uint16_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
+const HRect heroRects[] = {
+  { 1, HC(159, 179, 217), 4, -2, 2, 3 }, { 1, HC(255, 68, 102), 4, -4, 3, 2 }, { 1, HC(159, 179, 217), 1, 0, 8, 6 },
+  { 1, HC(20, 32, 63), 3, 2, 6, 3 }, { 1, HC(68, 224, 255), 4, 3, 1, 1 }, { 1, HC(68, 224, 255), 7, 3, 1, 1 },
+  { 1, HC(125, 146, 189), 0, 7, 10, 5 }, { 1, HC(61, 139, 255), 3, 8, 5, 3 }, { 1, HC(255, 210, 26), 5, 9, 1, 1 },
+  { 2, HC(53, 196, 106), 1, -1, 4, 4 }, { 2, HC(53, 196, 106), 6, -1, 4, 4 }, { 2, 0xFFFF, 2, 0, 3, 2 }, { 2, 0xFFFF, 7, 0, 3, 2 },
+  { 2, 0x0000, 4, 0, 1, 2 }, { 2, 0x0000, 9, 0, 1, 2 }, { 2, HC(53, 196, 106), 0, 3, 10, 4 }, { 2, HC(15, 90, 48), 3, 5, 6, 1 },
+  { 2, HC(53, 196, 106), 1, 7, 8, 5 }, { 2, HC(200, 245, 168), 4, 8, 5, 4 }, { 2, HC(61, 139, 255), 0, 7, 10, 1 },
+  { 3, HC(138, 155, 192), -2, 6, 3, 5 }, { 3, HC(242, 246, 255), 0, 0, 10, 6 }, { 3, HC(31, 79, 176), 3, 1, 7, 4 }, { 3, HC(191, 224, 255), 5, 2, 2, 1 },
+  { 3, HC(223, 231, 247), 1, 6, 8, 6 }, { 3, HC(255, 140, 26), 1, 8, 8, 1 },
+  { 4, HC(255, 210, 26), -2, 7, 3, 2 }, { 4, HC(255, 210, 26), 2, 0, 7, 6 }, { 4, HC(255, 140, 26), 8, 3, 4, 2 }, { 4, HC(255, 210, 26), 0, 6, 9, 6 },
+  { 4, HC(232, 180, 0), 2, 8, 4, 2 }, { 4, HC(61, 139, 255), 2, -1, 7, 2 }, { 4, 0x0000, 6, 2, 1, 2 },
+  { 5, HC(61, 139, 255), 4, -3, 2, 4 }, { 5, HC(61, 139, 255), 2, 0, 6, 4 }, { 5, HC(61, 139, 255), 0, 4, 10, 10 }, { 5, HC(140, 196, 255), 2, 4, 7, 9 },
+  { 5, HC(233, 246, 255), 4, 6, 5, 6 }, { 5, 0x0000, 5, 7, 1, 2 }, { 5, 0x0000, 7, 7, 1, 2 },
+};
+const uint16_t heroLeg[NHERO] = { 0, HC(109, 127, 166), HC(42, 158, 88), HC(185, 198, 224), HC(255, 140, 26), 0 };
+
+void drawHero(int sx, int sy, uint8_t id, bool left, bool ground, bool moving) {
+  int n = sizeof(heroRects) / sizeof(heroRects[0]);
+  for (int i = 0; i < n; i++) {
+    const HRect &r = heroRects[i];
+    if (r.hero != id) continue;
+    int rx = left ? PW - r.x - r.w : r.x;
+    cv->fillRect(sx + rx, sy + r.y, r.w, r.h, r.col);
+  }
+  if (heroLeg[id]) {
+    int step = moving && ground ? ((frameN / 5) % 2 ? 1 : 2) : 0;
+    int lh = ground ? 2 : 1;
+    cv->fillRect(sx + 1, sy + 12, 3, step == 1 ? 1 : lh, heroLeg[id]);
+    cv->fillRect(sx + 6, sy + 12, 3, step == 2 ? 1 : lh, heroLeg[id]);
+  }
+}
+
+// ---------- glitches ----------
+// Power-downs for the picture only: they rework the finished frame before the score is drawn on top.
+const char *glitchNames[5] = { "MIRRORED", "UPSIDE DOWN", "BIG PIXELS", "SCREEN TEAR", "LIGHTS OUT" };
+void applyGlitch() {
+  if (glitchT <= 0) return;
+  uint16_t *fb = cv->getFramebuffer();
+  if (!fb) return;
+  static uint16_t row[SW];
+  if (glitchKind == 0) {
+    for (int y = 0; y < SH; y++) {
+      uint16_t *l = fb + y * SW;
+      for (int x = 0; x < SW / 2; x++) { uint16_t t = l[x]; l[x] = l[SW - 1 - x]; l[SW - 1 - x] = t; }
+    }
+  } else if (glitchKind == 1) {
+    for (int y = 0; y < SH / 2; y++) {
+      uint16_t *a = fb + y * SW, *b = fb + (SH - 1 - y) * SW;
+      memcpy(row, a, sizeof(row)); memcpy(a, b, sizeof(row)); memcpy(b, row, sizeof(row));
+    }
+  } else if (glitchKind == 2) {
+    const int c = 5;
+    for (int y = 0; y < SH; y += c) {
+      uint16_t *mid = fb + min(y + c / 2, SH - 1) * SW;
+      for (int x = 0; x < SW; x++) row[x] = mid[min(x / c * c + c / 2, SW - 1)];
+      for (int k = 0; k < c && y + k < SH; k++) memcpy(fb + (y + k) * SW, row, sizeof(row));
+    }
+  } else if (glitchKind == 3) {
+    const int band = 20;
+    for (int b = 0; b * band < SH; b++) {
+      int dx = (int)((b * 37 + (frameN / 16) * 23) % 27) - 13;
+      for (int y = b * band; y < (b + 1) * band && y < SH; y++) {
+        uint16_t *l = fb + y * SW;
+        for (int x = 0; x < SW; x++) row[x] = l[(x - dx + SW) % SW];
+        memcpy(l, row, sizeof(row));
+      }
+    }
+  } else {
+    int cx = (int)px + PW / 2, cy = (int)(py - camY) + PH / 2;
+    for (int y = 0; y < SH; y++) {
+      int dy = y - cy;
+      uint16_t *l = fb + y * SW;
+      for (int x = 0; x < SW; x++) {
+        int d = (x - cx) * (x - cx) + dy * dy;
+        if (d > 56 * 56) l[x] = 0;
+        else if (d > 44 * 44) l[x] = (l[x] >> 1) & 0x7BEF;
+      }
+    }
   }
 }
 
@@ -666,6 +781,12 @@ void drawPlayerAt(int sx, int sy) {
     cv->fillArc(cx, sy - 14, 13, 0, 180, 360, C_RED);
     cv->drawLine(cx - 12, sy - 14, sx, sy, rgb(204, 34, 68));
     cv->drawLine(cx + 12, sy - 14, sx + PW - 1, sy, rgb(204, 34, 68));
+  }
+  if (hero > 0) {
+    static bool faceLeft = false;
+    if (pvx < -0.3f) faceLeft = true; else if (pvx > 0.3f) faceLeft = false;
+    drawHero(sx, sy, hero, faceLeft, grounded, fabsf(pvx) > 0.4f);
+    return;
   }
   cv->fillRect(sx, sy, PW, PH, C_PLAYER);
   int eye = pvx < -0.3f ? 1 : (pvx > 0.3f ? 5 : 3);
@@ -694,6 +815,10 @@ void drawHud() {
   if (rocketT > 0) {
     cv->fillRect(4, 32, rocketT * 50 / 120, 3, C_RED);
   }
+  if (glitchT > 0) {
+    cv->fillRect(4, 38, glitchT * 50 / 480, 3, C_RED);
+    if (glitchT > 390) textC(glitchNames[glitchKind], 134, 1, C_RED);
+  }
   if (bannerT > 0) textC(zones[zoneIdx].name, 120, 1, C_WHITE);
   if (ctrlMode == 1 && touchBoard) {
     cv->drawFastVLine(SW / 3, SH - 12, 12, C_DIM);
@@ -721,6 +846,7 @@ void drawWorld() {
 Btn bCtrl = { 6, 236, 76, 26 };
 Btn bAxis = { 90, 236, 76, 26 };
 Btn bFlip = { 6, 268, 160, 26 };
+Btn bHero = { 4, 4, 66, 22 };     // changes the character
 Btn bMenu = { 112, 4, 56, 22 };   // back to the Dick Deck menu, only shown when started from it
 
 bool inBtn(const Btn &b, int x, int y) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
@@ -740,6 +866,10 @@ void drawTitle() {
   camY -= 0.6f;
   drawSky();
   if (onDeck && touchBoard) drawBtn(bMenu, "MENU", false);
+  if (touchBoard) drawBtn(bHero, heroNames[hero], true);
+  int heroY = 9 - (int)(fabsf(sinf(frameN * 0.08f)) * 4);
+  if (hero > 0) drawHero(84, heroY, hero, false, true, true);
+  else cv->fillRect(84, heroY, PW, PH, C_PLAYER);
   textC("ASCEND", 46, 4, C_GOLD);
   textC("MINI", 82, 2, C_RED);
   char buf[32];
@@ -830,6 +960,7 @@ void setup() {
   ctrlMode = prefs.getUChar("ctrl", 0);
   tiltAxis = prefs.getUChar("axis", 0);
   tiltFlip = prefs.getUChar("flip", 0);
+  hero = prefs.getUChar("hero", 0) % NHERO;
   if (!hasImu) ctrlMode = 1;
   for (int i = 0; i < 10; i++) { imuRead(); delay(5); }
   tiltZero = tiltRaw();
@@ -853,6 +984,7 @@ void loop() {
       bool used = false;
       if (touchDown) {
         if (onDeck && inBtn(bMenu, touchX, touchY)) { cv->fillScreen(0xFFFF); cv->flush(); delay(100); ESP.restart(); }
+        else if (inBtn(bHero, touchX, touchY)) { hero = (hero + 1) % NHERO; prefs.putUChar("hero", hero); used = true; }
         else if (inBtn(bCtrl, touchX, touchY)) { ctrlMode = hasImu ? 1 - ctrlMode : 1; prefs.putUChar("ctrl", ctrlMode); used = true; }
         else if (inBtn(bAxis, touchX, touchY)) { tiltAxis = 1 - tiltAxis; prefs.putUChar("axis", tiltAxis); tiltZero = tiltRaw(); used = true; }
         else if (inBtn(bFlip, touchX, touchY)) { tiltFlip = 1 - tiltFlip; prefs.putUChar("flip", tiltFlip); used = true; }
@@ -863,12 +995,16 @@ void loop() {
   } else if (state == S_PLAY) {
     update();
     drawWorld();
+    applyGlitch();
     drawHud();
   } else {
     overT++;
     for (int i = 0; i < NPART; i++) if (parts[i].life > 0) { parts[i].x += parts[i].vx; parts[i].y += parts[i].vy; parts[i].life--; }
     if (onDeck && touchBoard && tapPressed && touchDown && inBtn(bMenu, touchX, touchY)) { cv->fillScreen(0xFFFF); cv->flush(); delay(100); ESP.restart(); }
-    if (overT > 40 && tapPressed) { state = S_TITLE; }
+    if (overT > 40 && tapPressed) {
+      state = S_TITLE;
+      if (!touchBoard) { hero = (hero + 1) % NHERO; prefs.putUChar("hero", hero); }   // no touch: a new character every run
+    }
     drawOver();
   }
   cv->flush();
